@@ -64,7 +64,7 @@ export const notificationRoutes = new Elysia()
   // Everything above is public: the logo, and the API other modules call (no signed-in user).
   // Everything below needs a signed-in user (Module 1 login); see ../auth.ts.
   .use(auth)
-  .get("/inbox", ({ user }) => inboxPage(user.user_id))
+  .get("/inbox", ({ user }) => inboxPage(user.name))
   .get("/preferences", ({ user }) => preferencesPage(user.user_id))
   .get("/bellWidget", ({ user }) => bellWidget(user.user_id),)
   .post(

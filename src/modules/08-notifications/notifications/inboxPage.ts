@@ -4,7 +4,7 @@ import { escapeHtml } from '../../../core/pages'
 
 const BASE = '/08-notifications'
 
-export function inboxPage(userId: string): string {
+export function inboxPage(userName: string): string {
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -35,7 +35,7 @@ export function inboxPage(userId: string): string {
 <header><img src="${BASE}/assets/logo.png" alt="C3L"></header>
 <main>
   <h1>Notifications</h1>
-  <p class="meta">Signed in as ${escapeHtml(userId)}</p>
+  <p class="meta">Signed in as ${escapeHtml(userName)}</p>
   <div id="list"><p id="empty">Loading...</p></div>
 </main>
 <footer>

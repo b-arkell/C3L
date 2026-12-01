@@ -110,6 +110,7 @@ export function bellWidget(base: string): string {
     'click',
     () => {
       widget.hidden = !widget.hidden
+      if (!widget.hidden) loadNotifications() // refresh each time it opens
     },
   )
 
