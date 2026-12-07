@@ -135,6 +135,10 @@ function postPanel(courses: string[]): string {
 
 function signedInPage(base: string, user: CurrentUser, courses: string[]): string {
     const canPost = CAN_POST.includes(user.role)
+    const courseOptions = courses
+        .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+        .join('')
+    const typeOptions = EVENT_TYPES.map((t) => `<option value="${t}">${t}</option>`).join('')
 
     return shell(
         base,
@@ -166,7 +170,10 @@ function signedInPage(base: string, user: CurrentUser, courses: string[]): strin
   .post .check input { width: auto; }
   .post .actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
   details summary { cursor: pointer; }
-  details .panel { margin-top: 10px; display: flex; align-items: center; gap: 12px; }
+  details .panel { margin-top: 10px; display: grid; gap: 12px; }
+  .tool { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .tool select { width: auto; }
+  .tool input { width: auto; flex: 1; min-width: 160px; }
 </style>
 <main>
   <h1>Notifications &amp; Messaging</h1>
@@ -190,7 +197,22 @@ function signedInPage(base: string, user: CurrentUser, courses: string[]): strin
   <details>
     <summary>Test tools</summary>
     <div class="panel">
-      <button class="btn secondary" type="button" id="classmate">Get a message from a classmate</button>
+      <div class="tool">
+        <select id="tool-type" aria-label="Notification type">${typeOptions}</select>
+        <select id="tool-course" aria-label="Course">${courseOptions}</select>
+        <button class="btn secondary" type="button" id="notify-me">Send me a notification</button>
+        <button class="btn secondary" type="button" id="notify-all-types">Send one of each type</button>
+      </div>
+      <div class="tool">
+        <input id="tool-subject" placeholder="Subject" maxlength="50" aria-label="Subject">
+        <input id="tool-message" placeholder="Message" maxlength="280" aria-label="Message">
+        <button class="btn secondary" type="button" id="notify-custom">Send custom</button>
+      </div>
+      <div class="tool">
+        <button class="btn secondary" type="button" id="notify-burst">Send 10 at once</button>
+        <button class="btn secondary" type="button" id="notify-long">Send max-length</button>
+        <button class="btn secondary" type="button" id="classmate">Get a message from a classmate</button>
+      </div>
       <span class="status" id="tools-status"></span>
     </div>
   </details>
@@ -256,6 +278,61 @@ function signedInPage(base: string, user: CurrentUser, courses: string[]): strin
     const res = await fetch(BASE + '/api/test-tools/classmate-message', { method: 'POST' })
     status.textContent = res.ok ? 'Message received. Check Messages.' : 'Failed (' + res.status + ').'
     loadSummary()
+  })
+
+  // Test tools: the server sends to you, applies your mutes, and reports what was delivered
+  const toolType = () => document.getElementById('tool-type').value
+  const toolCourse = () => document.getElementById('tool-course').value
+  const ALL_TYPES = [...document.getElementById('tool-type').options].map((o) => o.value)
+
+  async function sendTest(body) {
+    const res = await fetch(BASE + '/api/test-tools/notifications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event_type: toolType(), course_id: toolCourse(), ...body }),
+    })
+    return res.ok ? res.json() : { sent: 0, delivered: 0, failed: true }
+  }
+
+  function report(sent, delivered, failed) {
+    document.getElementById('tools-status').textContent = failed
+      ? 'Send failed.'
+      : delivered + ' of ' + sent + ' delivered' + (delivered < sent ? ' (the rest are muted).' : '.')
+    loadSummary()
+  }
+
+  async function runTool(body) {
+    const r = await sendTest(body)
+    report(r.sent, r.delivered, r.failed)
+  }
+
+  document.getElementById('notify-me').addEventListener('click', () => runTool({}))
+  document.getElementById('notify-burst').addEventListener('click', () => runTool({ count: 10 }))
+  document.getElementById('notify-long').addEventListener('click', () =>
+    runTool({
+      subject: 'Max-length subject test '.padEnd(50, '.'),
+      message: 'Max-length message test. '.repeat(12).slice(0, 280),
+    }))
+  document.getElementById('notify-custom').addEventListener('click', () => {
+    const subject = document.getElementById('tool-subject').value.trim()
+    const message = document.getElementById('tool-message').value.trim()
+    if (!subject || !message) {
+      document.getElementById('tools-status').textContent = 'Enter a subject and a message.'
+      return
+    }
+    runTool({ subject, message })
+  })
+  document.getElementById('notify-all-types').addEventListener('click', async () => {
+    let sent = 0
+    let delivered = 0
+    let failed = false
+    for (const type of ALL_TYPES) {
+      const r = await sendTest({ event_type: type })
+      sent += r.sent
+      delivered += r.delivered
+      failed = failed || Boolean(r.failed)
+    }
+    report(sent, delivered, failed)
   })
 
   // Post to a course (instructors/admins): the same events API other modules call
