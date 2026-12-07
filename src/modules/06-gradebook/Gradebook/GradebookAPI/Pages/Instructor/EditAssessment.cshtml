@@ -1,0 +1,118 @@
+@page
+@model GradebookAPI.Pages.Instructor.EditAssessmentModel
+@{
+    ViewData["Title"] = "Edit Assessment";
+}
+
+<div class="py-4">
+
+    <h1>Edit Assessment</h1>
+
+    <p class="text-muted">
+        Update the selected course assessment.
+    </p>
+
+    <hr />
+
+    <form method="post">
+
+        <input type="hidden" asp-for="Id" />
+        <input type="hidden" asp-for="CourseId" />
+
+        <div asp-validation-summary="All"
+             class="text-danger">
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="Input.Title"
+                   class="form-label">
+                Assessment Title
+            </label>
+
+            <input asp-for="Input.Title"
+                   class="form-control"
+                   required
+                   maxlength="200" />
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="Input.Category"
+                   class="form-label">
+                Category
+            </label>
+
+            <select asp-for="Input.Category"
+                    class="form-select">
+
+                @foreach (var category in
+                                Enum.GetValues<GradebookAPI.Models.AssessmentCategory>()
+                                .Where(c => c !=
+                                GradebookAPI.Models.AssessmentCategory.Undefined))
+                {
+                <option value="@((int)category)">
+                    @category
+                </option>
+                }
+
+            </select>
+        </div>
+
+        <div class="row">
+
+            <div class="col-md-6 mb-3">
+                <label asp-for="Input.MaxScore"
+                       class="form-label">
+                    Maximum Score
+                </label>
+
+                <input asp-for="Input.MaxScore"
+                       type="number"
+                       class="form-control"
+                       min="0.5"
+                       max="100000"
+                       step="0.01"
+                       required />
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <label asp-for="Input.WeightPercentage"
+                       class="form-label">
+                    Weight (%)
+                </label>
+
+                <input asp-for="Input.WeightPercentage"
+                       type="number"
+                       class="form-control"
+                       min="0"
+                       max="100"
+                       step="0.01"
+                       required />
+            </div>
+
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="Input.DueDate"
+                   class="form-label">
+                Due Date (Optional)
+            </label>
+
+            <input asp-for="Input.DueDate"
+                   asp-format="{0:yyyy-MM-ddTHH:mm}"
+                   type="datetime-local"
+                   class="form-control" />
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Save Changes
+        </button>
+
+        <a asp-page="/Instructor/Instructor"
+           asp-route-CourseId="@Model.CourseId"
+           class="btn btn-secondary">
+            Cancel
+        </a>
+
+    </form>
+
+</div>

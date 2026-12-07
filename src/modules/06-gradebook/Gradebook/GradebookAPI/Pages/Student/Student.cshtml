@@ -1,0 +1,243 @@
+@page
+@model GradebookAPI.Pages.Student.StudentModel
+
+@{
+    ViewData["Title"] = "Student Gradebook";
+}
+
+<h1>Student Gradebook</h1>
+
+<p class="text-muted">
+    View your assessment results and academic performance.
+</p>
+
+@if (Model.CurrentUser != null)
+{
+<p>
+    Signed in as
+    <strong>@Model.CurrentUser.Name</strong>
+    (@Model.CurrentUser.Role)
+</p>
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+<div class="alert alert-danger">
+    @Model.ErrorMessage
+</div>
+}
+
+<hr />
+
+@if (Model.CurrentUser?.Role == "student")
+{
+<form method="get" class="mb-4">
+
+    <label asp-for="CourseId" class="form-label">
+        Select Course
+    </label>
+
+    <select asp-for="CourseId"
+            class="form-select"
+            onchange="this.form.submit()">
+
+        <option value="">Select a course...</option>
+
+        @foreach (var course in Model.Courses)
+            {
+        <option value="@course.Id">
+            @course.Code - @course.Title
+        </option>
+            }
+
+    </select>
+
+</form>
+
+@if (Model.Courses.Count == 0)
+    {
+<div class="alert alert-info">
+    You are not enrolled in any active courses.
+</div>
+    }
+
+@if (!string.IsNullOrWhiteSpace(Model.CourseId))
+    {
+<div class="row mb-4">
+
+    <div class="col-md-6 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+
+                <h2 class="h5">Overall Grade</h2>
+
+                <p class="display-6 fw-bold mb-2">
+                    @(Model.OverallGrade.HasValue
+                                                ? $"{Model.OverallGrade.Value:F2}%"
+                                                : "—")
+                </p>
+
+                <p class="text-muted mb-0">
+                    Based on assessments graded so far.
+                </p>
+
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+
+                <h2 class="h5">Final Grade</h2>
+
+                <p class="display-6 fw-bold mb-2">
+                    @(Model.FinalGrade.HasValue
+                                                ? $"{Model.FinalGrade.Value:F2}%"
+                                                : "Pending")
+                </p>
+
+                <p class="text-muted mb-0">
+                    Available once all required assessments
+                    have been graded.
+                </p>
+
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<h2 class="h4">Assessment Results</h2>
+
+<div class="table-responsive">
+
+    <table class="table table-bordered table-hover">
+
+        <thead class="table-light">
+            <tr>
+                <th>Assessment</th>
+                <th>Category</th>
+                <th>Score</th>
+                <th>Maximum Score</th>
+                <th>Percentage</th>
+                <th>Weight within Category</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            @if (Model.Assessments.Count == 0)
+                    {
+            <tr>
+                <td colspan="7"
+                    class="text-center text-muted">
+
+                    No assessments are available
+                    for this course.
+
+                </td>
+            </tr>
+                    }
+
+            @foreach (var assessment in Model.Assessments)
+                    {
+                        var grade = Model.FindGrade(assessment.Id);
+                        var percentage =
+                        Model.GetAssessmentPercentage(assessment);
+
+            <tr>
+
+                <td>@assessment.Title</td>
+
+                <td>@assessment.Category</td>
+
+                <td>
+                    @(grade != null
+                                                    ? grade.Score.ToString("0.##")
+                                                    : "—")
+                </td>
+
+                <td>
+                    @assessment.MaxScore.ToString("0.##")
+                </td>
+
+                <td>
+                    @(percentage.HasValue
+                                                    ? $"{percentage.Value:F2}%"
+                                                    : "—")
+                </td>
+
+                <td>
+                    @assessment.WeightPercentage.ToString("0.##")%
+                </td>
+
+                <td>
+
+                    @if (grade != null)
+                                {
+                    <span class="badge bg-success">
+                        Graded
+                    </span>
+                                }
+                                else
+                                {
+                    <span class="badge bg-secondary">
+                        Ungraded
+                    </span>
+                                }
+
+                </td>
+
+            </tr>
+                    }
+
+        </tbody>
+
+    </table>
+
+</div>
+
+<h2 class="h4 mt-4">Category Weights</h2>
+
+@if (Model.CategoryWeights.Count == 0)
+        {
+<p class="text-muted">
+    Category weights have not been configured.
+</p>
+        }
+        else
+        {
+<table class="table table-bordered">
+
+    <thead class="table-light">
+        <tr>
+            <th>Category</th>
+            <th>Course Weight</th>
+        </tr>
+    </thead>
+
+    <tbody>
+
+        @foreach (var weight in Model.CategoryWeights
+                            .Where(w => w.WeightPercentage > 0))
+                    {
+        <tr>
+            <td>@weight.Category</td>
+            <td>
+                @weight.WeightPercentage.ToString("0.##")%
+            </td>
+        </tr>
+                    }
+
+    </tbody>
+
+</table>
+        }
+    }
+}
+
+<p class="mt-4">
+    <a href="/">Return to LMS Home</a>
+</p>

@@ -1,0 +1,19 @@
+services:
+  gradebook-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:30600:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__GradebookDatabase: Data Source=/app/data/gradebook.db
+      ExternalServices__CoursesApiUrl: http://host.docker.internal:3000/02-courses/api/courses
+      ExternalServices__IdentityApiUrl: http://host.docker.internal:3000/01-identity-users/api
+      PathBase: /06-gradebook
+    volumes:
+      - gradebook-data:/app/data
+
+volumes:
+  gradebook-data:
