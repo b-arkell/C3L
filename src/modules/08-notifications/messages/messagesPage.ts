@@ -1,54 +1,104 @@
-// FR-19c — Direct messaging HTML page
-// The surrounding LMS layout is provided by page() in ../views.
+// FR-19c: Direct messaging HTML page
+// Same header and dark / gold colours as the inbox, preferences and front pages.
+import { bellWidget } from '../notifications/bellWidget'
 
-export function messagesPage(): string {
-  return String.raw`
+const BASE = '/08-notifications'
+
+export function messagesPage(userId: string): string {
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messages</title>
 <style>
-  .dm-layout { display:grid; grid-template-columns: 240px minmax(0,1fr); min-height:65vh; border:1px solid #d8d8d8; border-radius:10px; overflow:hidden; background:#252525; color:#f7f7f7; }
-  .dm-sidebar { background:#eee9e9; color:#242424; border-right:1px solid #d1cccc; }
-  .dm-sidebar h2 { margin:0; padding:18px; font-size:1.1rem; background:#c7c2c2; }
-  .dm-conversations { display:flex; flex-direction:column; }
-  .dm-conversation { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:13px 14px; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; font:inherit; }
-  .dm-conversation:hover,.dm-conversation[aria-current="true"] { background:#d9d2d2; }
-  .dm-conversation-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .dm-unread { width:10px; height:10px; flex:0 0 10px; border-radius:50%; background:#bb7700; }
-  .dm-main { display:flex; flex-direction:column; min-width:0; min-height:65vh; }
-  .dm-heading { background:#f0d877; color:#1d1d1d; padding:15px 20px; font-size:1.3rem; font-weight:600; text-align:center; }
-  .dm-messages { display:flex; flex:1; flex-direction:column; gap:12px; padding:22px; overflow-y:auto; max-height:60vh; min-height:300px; }
-  .dm-message { max-width:min(75%,600px); padding:12px 16px; border-radius:18px; background:#f2c20e; color:#151515; overflow-wrap:anywhere; align-self:flex-start; }
-  .dm-message.mine { align-self:flex-end; background:#f0d877; }
-  .dm-sender { display:block; font-size:.75rem; font-weight:600; margin-bottom:5px; }
-  .dm-compose { display:flex; gap:10px; align-items:flex-end; padding:16px; background:#343434; }
-  .dm-compose textarea { box-sizing:border-box; width:100%; min-height:55px; max-height:160px; resize:vertical; padding:12px; border-radius:12px; border:1px solid #bbb; font:inherit; }
-  .dm-compose button { border:0; border-radius:20px; background:#f2c20e; color:#171717; font:inherit; font-weight:600; padding:12px 18px; cursor:pointer; }
-  .dm-compose button:disabled { opacity:.55; cursor:not-allowed; }
-  .dm-notice { padding:12px 18px; color:#e9e9e9; }
-  .dm-error { color:#ffb9b9; }
-  .dm-links { display:flex; gap:16px; margin-bottom:14px; }
-  @media (max-width:650px) { .dm-layout { grid-template-columns:1fr; } .dm-sidebar { border-right:0; border-bottom:1px solid #bbb; } .dm-conversations { max-height:200px; overflow:auto; } .dm-main { min-height:55vh; } }
+  :root { --gold: #bd8f4d; --dark: #262626; --panel: #2f2f2f; --light: #ececea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+         background: var(--dark); color: var(--gold); font-family: system-ui, sans-serif; }
+  body > header { display: flex; align-items: center; gap: 14px; background: var(--light);
+           padding: 8px 20px; border-bottom: 2px solid #bbb; color: #222; }
+  body > header img { height: 36px; display: block; }
+  body > header .right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  body > header button, body > header a.icon { background: none; border: 0; padding: 4px; cursor: pointer; color: #222; display: flex; }
+  main { flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: 32px 24px 0; }
+  h1 { font-weight: 500; font-size: 1.4rem; margin: 0 0 20px; }
+  footer { max-width: 1100px; width: 100%; margin: 0 auto; padding: 16px 24px 28px; }
+  footer a { color: var(--gold); margin-right: 16px; font-size: 0.85rem; }
+
+  .dm-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 65vh;
+               border: 1px solid #444; border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .dm-sidebar { border-right: 1px solid #444; }
+  .dm-sidebar h2 { margin: 0; padding: 16px 18px; font-size: 1rem; font-weight: 500; border-bottom: 1px solid #444; }
+  .dm-conversations { display: flex; flex-direction: column; }
+  .dm-conversation { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                     padding: 13px 18px; border: 0; border-left: 3px solid transparent; background: transparent;
+                     color: #ddd; text-align: left; cursor: pointer; font: inherit; }
+  .dm-conversation:hover { background: #383838; }
+  .dm-conversation[aria-current="true"] { background: #383838; border-left-color: var(--gold); color: var(--gold); }
+  .dm-conversation-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dm-unread { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--gold); }
+  .dm-main { display: flex; flex-direction: column; min-width: 0; background: var(--dark); }
+  .dm-heading { padding: 16px 20px; font-size: 1.05rem; font-weight: 500; border-bottom: 1px solid #444;
+                background: var(--panel); }
+  .dm-messages { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 20px;
+                 overflow-y: auto; max-height: 60vh; min-height: 300px; color: #ccc; }
+  .dm-message { max-width: min(75%, 600px); padding: 10px 14px; border-radius: 14px; background: #3a3a3a;
+                color: #eee; overflow-wrap: anywhere; align-self: flex-start; }
+  .dm-message.mine { align-self: flex-end; background: var(--gold); color: var(--dark); }
+  .dm-sender { display: block; font-size: 0.72rem; font-weight: 600; margin-bottom: 4px; opacity: 0.75; }
+  .dm-compose { display: flex; gap: 10px; align-items: flex-end; padding: 14px; border-top: 1px solid #444;
+                background: var(--panel); }
+  .dm-compose textarea { width: 100%; min-height: 48px; max-height: 160px; resize: vertical; padding: 10px 12px;
+                         border-radius: 6px; border: 1px solid #555; background: #1e1e1e; color: #eee; font: inherit; }
+  .dm-compose button { border: 0; border-radius: 4px; background: var(--gold); color: var(--dark);
+                       font: inherit; font-weight: 600; padding: 11px 20px; cursor: pointer; }
+  .dm-compose button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .dm-notice { padding: 12px 18px; color: #bbb; }
+  .dm-error { color: #ffb9b9; }
+  @media (max-width: 650px) {
+    .dm-layout { grid-template-columns: 1fr; }
+    .dm-sidebar { border-right: 0; border-bottom: 1px solid #444; }
+    .dm-conversations { max-height: 200px; overflow: auto; }
+  }
 </style>
-<nav class="dm-links" aria-label="Messaging navigation">
-  <a href="/">LMS home</a>
-  <a href="/modules/08-notifications">Notifications home</a>
-</nav>
-<section class="dm-layout" aria-label="Direct messages">
-  <aside class="dm-sidebar" aria-label="Conversations">
-    <h2>Conversations</h2>
-    <div id="dm-conversations" class="dm-conversations"><p class="dm-notice">Loading conversations…</p></div>
-  </aside>
-  <section class="dm-main" aria-label="Selected conversation">
-    <header id="dm-heading" class="dm-heading">Select a conversation</header>
-    <div id="dm-messages" class="dm-messages" role="log" aria-live="polite">
-      <p>Select a conversation on the left to view its messages.</p>
-    </div>
-    <form id="dm-compose" class="dm-compose">
-      <textarea id="dm-input" maxlength="280" required placeholder="Type a message (up to 280 characters)…" aria-label="Message" disabled></textarea>
-      <button id="dm-send" type="submit" disabled>Send</button>
-    </form>
+</head>
+<body>
+<header>
+  <a href="${BASE}"><img src="${BASE}/assets/logo.png" alt="C3L"></a>
+  <div class="right">
+    ${bellWidget(BASE)}
+    <a class="icon" href="${BASE}/preferences" aria-label="Notification settings" title="Notification settings">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.830-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </a>
+  </div>
+</header>
+<main>
+  <h1>Messages</h1>
+  <section class="dm-layout" aria-label="Direct messages">
+    <aside class="dm-sidebar" aria-label="Conversations">
+      <h2>Conversations</h2>
+      <div id="dm-conversations" class="dm-conversations"><p class="dm-notice">Loading conversations...</p></div>
+    </aside>
+    <section class="dm-main" aria-label="Selected conversation">
+      <header id="dm-heading" class="dm-heading">Select a conversation</header>
+      <div id="dm-messages" class="dm-messages" role="log" aria-live="polite">
+        <p>Select a conversation on the left to view its messages.</p>
+      </div>
+      <form id="dm-compose" class="dm-compose">
+        <textarea id="dm-input" maxlength="280" required placeholder="Type a message (up to 280 characters)..." aria-label="Message" disabled></textarea>
+        <button id="dm-send" type="submit" disabled>Send</button>
+      </form>
+    </section>
   </section>
-</section>
+</main>
+<footer>
+  <a href="${BASE}">Notifications home</a>
+  <a href="/">Site home</a>
+</footer>
 <script>
 (() => {
+  const ME = ${JSON.stringify(userId).replace(/</g, '\\u003c')};
   const listElement = document.getElementById('dm-conversations');
   const heading = document.getElementById('dm-heading');
   const messagesElement = document.getElementById('dm-messages');
@@ -125,10 +175,10 @@ export function messagesPage(): string {
     // The API returns newest first; display oldest first.
     for (const message of [...messages].reverse()) {
       const bubble = document.createElement('div');
-      bubble.className = 'dm-message';
+      bubble.className = 'dm-message' + (message.sender_id === ME ? ' mine' : '');
       const sender = document.createElement('span');
       sender.className = 'dm-sender';
-      sender.textContent = message.sender_id;
+      sender.textContent = message.sender_id === ME ? 'You' : message.sender_id;
       const body = document.createElement('span');
       body.textContent = message.body;
       bubble.append(sender, body);
@@ -145,7 +195,7 @@ export function messagesPage(): string {
     input.disabled = false;
     sendButton.disabled = false;
     renderConversations();
-    showMessage('Loading messages…');
+    showMessage('Loading messages...');
     try {
       const messages = await requestJson('/08-notifications/api/me/conversations/' + encodeURIComponent(id));
       if (requestId !== activeRequest) return;
@@ -184,5 +234,7 @@ export function messagesPage(): string {
     listElement.textContent = 'Could not load conversations: ' + error.message;
   });
 })();
-</script>`;
+</script>
+</body>
+</html>`
 }

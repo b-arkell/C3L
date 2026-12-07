@@ -13,6 +13,7 @@ function identityUrl(): string {
 
 export interface CurrentUser {
   user_id: string;
+  name: string;
   role: string;
 }
 
@@ -30,10 +31,14 @@ async function askIdentityModule(
     if (res.status !== 200) return null;
 
     const body = (await res.json()) as {
-      user?: { id?: string; role?: string };
+        user?: { id?: string; name?: string; role?: string };
     };
     if (!body.user?.id) return null;
-    return { user_id: body.user.id, role: body.user.role ?? "student" };
+      return {
+          user_id: body.user.id,
+          name: body.user.name ?? body.user.id,
+          role: body.user.role ?? "student"
+      };
   } catch {
     // Module 1 is down or unreachable: treat it as "not signed in"
     console.warn(`[08-notifications] could not reach ${url}`);
@@ -52,7 +57,7 @@ export function useFakeUserForTests(): void {
   lookup = async (request) => {
     const userId =
       new URL(request.url).searchParams.get("user_id") ?? "user_test";
-    return { user_id: userId, role: "student" };
+      return { user_id: userId, name: userId, role: "student" };
   };
 }
 

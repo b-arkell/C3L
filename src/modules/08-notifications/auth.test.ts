@@ -68,7 +68,7 @@ const get = (path: string, cookie?: string) =>
 test("signed in: the inbox shows the user Module 1 says is signed in", async () => {
   const res = await get("/inbox", GOOD_COOKIE);
   expect(res.status).toBe(200);
-  expect(await res.text()).toContain(`Signed in as ${FAKE_USER.id}`);
+  expect(await res.text()).toContain(`Signed in as ${FAKE_USER.name}`);
 });
 
 test("signed in: our module asks Module 1 /api/me and passes the browser cookie along", async () => {
@@ -87,7 +87,7 @@ test("signed in: API routes answer 200 with JSON", async () => {
 test("signed in: ?user_id= cannot switch to another user", async () => {
   const res = await get("/inbox?user_id=user_3", GOOD_COOKIE);
   const html = await res.text();
-  expect(html).toContain(`Signed in as ${FAKE_USER.id}`);
+  expect(html).toContain(`Signed in as ${FAKE_USER.name}`);
   expect(html).not.toContain("user_3");
 });
 

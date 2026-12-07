@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { useFakeUserForTests } from '../../auth'
 import { db } from '../../db/database'
+import { sendMessage } from '../service'
 import { messageRoutes } from '../routes'
 import {
     getAllUnread,
@@ -421,28 +422,11 @@ describe("[FR-16] List conversations", () => {
     const message1 = "First message of 2";
     const message2 = "Second message of 2";
     addTestConversation(conversationId, userId);
+    sendMessage(conversationId, userId, message1);
+    await Bun.sleep(5); // make sure message2 gets a later created_at
+    sendMessage(conversationId, userId, message2);
 
     // Act
-    const response1 = await messageRoutes.handle(
-      new Request(
-        "http://localhost:3000/api/directMessage/test-conversation-14?user_id=user_3",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: `${message1}` }),
-        },
-      ),
-    );
-    const response2 = await messageRoutes.handle(
-      new Request(
-        "http://localhost:3000/api/directMessage/test-conversation-14?user_id=user_3",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: `${message2}` }),
-        },
-      ),
-    );
     const response3 = await messageRoutes.handle(
       new Request(
         `http://localhost:3000/api/me/conversations/${conversationId}?user_id=${userId}`,
@@ -456,7 +440,7 @@ describe("[FR-16] List conversations", () => {
     // console.log('Response body:', await response3.text())
 
     // Assert
-    expect(responseBody.at(0)?.body).toBe(message2);
+    expect(responseBody.map((m) => m.body)).toEqual([message2, message1]);
   });
 });
 
