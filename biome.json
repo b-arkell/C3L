@@ -5,7 +5,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.html"]
+    "includes": ["**", "!**/*.html", "!**/wwwroot/lib"]
   },
   "assist": {
     "enabled": false

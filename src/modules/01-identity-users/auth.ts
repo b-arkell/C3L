@@ -17,6 +17,21 @@ const SECRET = 'c02e3c3aa7d6dc122e05de14d63b97619941f20d61a2b4f8'
 
 const SEVEN_DAYS = 60 * 60 * 24 * 7
 
+// The same rule PATCH /api/me uses. Better Auth's own sign-up and update-user routes are open to
+// everyone, so the rule is checked here, where every new or changed user passes through.
+const MAX_NAME_LENGTH = 100
+
+function cleanName(name: unknown): string {
+  const trimmed = typeof name === 'string' ? name.trim() : ''
+  if (trimmed === '' || trimmed.length > MAX_NAME_LENGTH) {
+    throw APIError.from('BAD_REQUEST', {
+      message: `"name" must be between 1 and ${MAX_NAME_LENGTH} characters.`,
+      code: 'INVALID_NAME',
+    })
+  }
+  return trimmed
+}
+
 export interface ResetLink {
   email: string
   url: string
@@ -51,6 +66,9 @@ function printResetLink({ email, url, token }: ResetLink): void {
 
 export function createAuth(options: AuthOptions) {
   const onResetLink = options.onResetLink ?? printResetLink
+  // Two sign-ups at the same moment can both see "no users yet". The first one to get here keeps
+  // the admin role for itself, so the other one becomes a student. (Starts over on a restart.)
+  let adminGiven = false
 
   return betterAuth({
     appName: 'C3L',
@@ -89,9 +107,18 @@ export function createAuth(options: AuthOptions) {
         create: {
           // Runs when someone registers. The very first account becomes the admin (otherwise
           // nobody could ever promote anybody). Everybody after that is a student.
-          async before(_user, context) {
+          async before(user, context) {
+            const name = cleanName(user.name)
             const total = context ? await context.context.internalAdapter.countTotalUsers() : 1
-            return { data: { role: total === 0 ? 'admin' : 'student', active: true } }
+            const becomesAdmin = total === 0 && !adminGiven
+            if (becomesAdmin) adminGiven = true
+            return { data: { name, role: becomesAdmin ? 'admin' : 'student', active: true } }
+          },
+        },
+        update: {
+          // Runs when a user is changed. A new name has to follow the name rule.
+          async before(data) {
+            return 'name' in data ? { data: { name: cleanName(data.name) } } : { data }
           },
         },
       },

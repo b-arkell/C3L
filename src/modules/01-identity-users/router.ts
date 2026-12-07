@@ -131,8 +131,26 @@ export function createRouter(options: AuthOptions) {
       .get('/docs', () => renderDocsPage(options.mountPath))
       .get('/openapi.json', () => json(200, buildOpenApi(options.mountPath)))
 
-      // Everything under /api/auth/ is answered by Better Auth.
-      .all('/api/auth/*', ({ request }) => getAuth().handler(request), rawBody)
+      // Everything under /api/auth/ is answered by Better Auth. A deactivated account is turned
+      // away here as well (only signing out stays possible), so its old cookie is dead on every
+      // route, not only on /api/me.
+      .all(
+        '/api/auth/*',
+        async ({ request }) => {
+          if (!new URL(request.url).pathname.endsWith('/sign-out')) {
+            const session = await getAuth().api.getSession({ headers: request.headers })
+            const row = session ? await findUser(session.user.id) : null
+            if (row && !toUserInfo(row).active) {
+              return json(403, {
+                error: 'This account has been deactivated.',
+                code: 'ACCOUNT_DEACTIVATED',
+              })
+            }
+          }
+          return getAuth().handler(request)
+        },
+        rawBody,
+      )
 
       .get('/api/me', async ({ request }) => {
         const user = await currentUser(request)
