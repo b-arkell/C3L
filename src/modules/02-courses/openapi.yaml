@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Module 2 - Course Management
-  version: 1.0.0
+  version: 1.2.0
   description: |
     Courses, catalog, enrollment, instructor assignment, and archive for the C3L LMS.
 
@@ -14,7 +14,13 @@ info:
       user-facing HTML.
     - IDs are strings. Course IDs are UUIDs for user-created courses and the
       literals "1"/"2" for seed data.
-    - All data is in-memory and resets on server restart. No persistence yet.
+    - Data is persisted to SQLite at
+      `./src/modules/02-courses/db/courses.sqlite`. Seed courses "1" and "2"
+      are re-inserted on startup via `INSERT OR IGNORE`, so they survive
+      restarts but never duplicate.
+    - Courses fill by enrollment up to `capacity`. When full, additional
+      enrollments go to a waitlist. When an enrolled student leaves, the
+      oldest waitlist entry is auto-promoted.
 servers:
   - url: /02-courses
     description: Relative to wherever the LMS is hosted. Override in Swagger UI or Postman.
@@ -66,7 +72,10 @@ paths:
                     title: Advanced Software Development Tools
                     description: Learning Git, Bun, and web development.
                     capacity: 30
+                    startDate: '2026-01-10'
+                    section: Section A
                     enrollments: []
+                    waitlist: []
                     instructorId: null
                     archived: false
                   - id: '2'
@@ -74,7 +83,10 @@ paths:
                     title: System Architecture
                     description: Designing backend systems and APIs.
                     capacity: 35
+                    startDate: '2026-01-10'
+                    section: Section B
                     enrollments: [student-42]
+                    waitlist: [student-77]
                     instructorId: inst-1
                     archived: false
 
@@ -106,6 +118,17 @@ paths:
       description: |
         Same course data as the dashboard but with no edit/archive controls.
         Archived courses are always hidden here, even with a query param.
+        Supports case-insensitive substring search across `code` and `title`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+          description: |
+            Case-insensitive substring match on `code` or `title`. Empty or
+            omitted returns all (active) courses.
+          example: prog
       responses:
         '200':
           $ref: '#/components/responses/HtmlPage'
@@ -156,9 +179,10 @@ paths:
       tags: [Forms]
       summary: Submit the edit-course form
       description: |
-        Only the four form fields (code, title, description, capacity) are
-        updated. enrollments, instructorId, and archived are untouched by
-        this route — see the assign-instructor and archive routes.
+        Only the six form fields (code, title, description, capacity,
+        startDate, section) are updated. enrollments, instructorId, and
+        archived are untouched by this route — see the assign-instructor and
+        archive routes.
       parameters:
         - $ref: '#/components/parameters/CourseId'
       requestBody:
@@ -213,7 +237,10 @@ paths:
       tags: [Enrollment]
       summary: Enrollment page
       description: |
-        One card per course with an inline "enroll a student" form.
+        One card per course with an inline "enroll a student" form. Each card
+        shows `Enrolled: X / capacity · Waitlisted: N`, plus a list of enrolled
+        students and waitlisted students, each with a small Remove / Leave
+        button so the queue actually moves.
         Archived courses still appear here (the dashboard toggle is what
         hides them, not this page).
       responses:
@@ -223,10 +250,19 @@ paths:
   /{id}/enroll:
     post:
       tags: [Enrollment]
-      summary: Enroll a student in a course
+      summary: Enroll a student in a course (or add them to the waitlist)
       description: |
+        If the course has room, the student is inserted into the enrollments
+        list and gets a normal success page.
+
+        If the course is at capacity, the student is added to the waitlist
+        instead and the response confirms their 1-indexed position
+        (`Added to Waitlist (position N)`). The oldest waitlist entry is
+        promoted into enrollments when an enrolled student is later removed
+        via `POST /{id}/unenroll`.
+
         Rejected if studentId is empty, the student is already enrolled,
-        or the course is at capacity.
+        or the student is already on the waitlist.
       parameters:
         - $ref: '#/components/parameters/CourseId'
       requestBody:
@@ -243,12 +279,79 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/HtmlPage'
+        '400':
+          description: Empty studentId — HTML "Student ID is required" page
+          $ref: '#/components/responses/HtmlErrorPage'
         '404':
           description: |
-            Course not found, or one of the enrollment preconditions failed
-            (empty studentId, duplicate enrollment, course full). Errors use
-            the same HTML error page as course-not-found because that's what
-            the underlying notFoundPage() helper renders.
+            Course not found, or the student is already enrolled / already on
+            the waitlist. Uses the same HTML error page as course-not-found
+            because that's what the underlying notFoundPage() helper renders.
+          $ref: '#/components/responses/HtmlErrorPage'
+          
+  /{id}/unenroll:
+    post:
+      tags: [Enrollment]
+      summary: Remove an enrolled student, promoting the waitlist head
+      description: |
+        Deletes the student from `enrollments`. If the waitlist is non-empty,
+        the oldest entry (`ORDER BY rowid ASC LIMIT 1`) is inserted into
+        `enrollments` and removed from the waitlist in the same request, so
+        the class stays at capacity.
+
+        The success page names both students when a promotion happens.
+      parameters:
+        - $ref: '#/components/parameters/CourseId'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [studentId]
+              properties:
+                studentId:
+                  type: string
+                  example: student-42
+      responses:
+        '200':
+          $ref: '#/components/responses/HtmlPage'
+        '400':
+          description: Empty studentId
+          $ref: '#/components/responses/HtmlErrorPage'
+        '404':
+          description: Course not found, or the student isn't enrolled
+          $ref: '#/components/responses/HtmlErrorPage'
+
+  /{id}/leave-waitlist:
+    post:
+      tags: [Enrollment]
+      summary: Remove a student from the waitlist
+      description: |
+        Deletes the student from the waitlist. Does not touch enrollments,
+        and does not trigger a promotion (nothing was promoted — they were
+        already off the enrolled list).
+      parameters:
+        - $ref: '#/components/parameters/CourseId'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [studentId]
+              properties:
+                studentId:
+                  type: string
+                  example: student-77
+      responses:
+        '200':
+          $ref: '#/components/responses/HtmlPage'
+        '400':
+          description: Empty studentId
+          $ref: '#/components/responses/HtmlErrorPage'
+        '404':
+          description: Course not found, or the student isn't on the waitlist
           $ref: '#/components/responses/HtmlErrorPage'
 
   # ============================ ARCHIVE ============================
@@ -301,7 +404,7 @@ components:
     Course:
       type: object
       description: A single course. All fields are always present.
-      required: [id, code, title, description, capacity, enrollments, instructorId, archived]
+      required: [id, code, title, description, capacity, startDate, section, enrollments, waitlist, instructorId, archived]
       properties:
         id:
           type: string
@@ -326,6 +429,15 @@ components:
             an edit. Consumers checking "is it full?" should compare
             enrollments.length >= capacity.
           example: 30
+        startDate:
+          type: string
+          format: date
+          description: ISO date (YYYY-MM-DD). The date the course starts.
+          example: '2026-01-10'
+        section:
+          type: string
+          description: Free-form section label. Not guaranteed unique.
+          example: Section A
         enrollments:
           type: array
           description: |
@@ -334,6 +446,16 @@ components:
           items:
             type: string
           example: [student-42]
+        waitlist:
+          type: array
+          description: |
+            Opaque student IDs waiting for a spot. Ordered by insertion time
+            (rowid); the first element is next in line to be promoted when
+            an enrolled student is removed. Length is unbounded (waitlist has
+            no capacity limit).
+          items:
+            type: string
+          example: [student-77]
         instructorId:
           type: string
           nullable: true
@@ -354,10 +476,10 @@ components:
     CourseFormInput:
       type: object
       description: |
-        The four fields the create/edit form submits. Note that enrollments,
+        The six fields the create/edit form submits. Note that enrollments,
         instructorId, and archived are intentionally absent — they're managed
         by their own routes and can't be clobbered by an edit.
-      required: [code, title, description, capacity]
+      required: [code, title, description, capacity, startDate, section]
       properties:
         code:
           type: string
@@ -372,6 +494,13 @@ components:
           type: integer
           minimum: 1
           example: 30
+        startDate:
+          type: string
+          format: date
+          example: '2026-01-10'
+        section:
+          type: string
+          example: Section A
 
   responses:
 

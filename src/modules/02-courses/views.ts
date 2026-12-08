@@ -19,7 +19,10 @@ export type Course = {
     title: string
     description: string
     capacity: number
+    startDate: string     
+    section: string 
     enrollments: string[]          // student ids — empty for a new course
+    waitlist: string[]             // student ids queued when capacity is hit
     instructorId: string | null    // null = no instructor assigned yet
     archived: boolean              // false = active, true = hidden from catalogs
 }
@@ -39,6 +42,8 @@ export type CourseFormInput = {
     title: string
     description: string
     capacity: number
+    startDate: string 
+    section: string
 }
 
 // Shared page shell. Every other builder calls this so the <html>, <head> and
@@ -66,8 +71,16 @@ function layout(opts: { base: string; pageTitle: string; body: string }): string
 // return. If I need to change what a page looks like, I only touch one function.
 
 // Dashboard: list of all courses as cards, plus the two action buttons.
-export function dashboardPage(base: string, courses: Course[], showArchived = false): string {
-  const visible = showArchived ? courses : courses.filter((c) => !c.archived)
+export function dashboardPage(
+    base: string,
+    courses: Course[],
+    instructors: Instructor[] = [],
+    showArchived = false,
+    q = '',
+): string {
+    const needle = q.trim().toLowerCase()
+    const visible = (showArchived ? courses : courses.filter((c) => !c.archived))
+        .filter((c) => !needle || c.code.toLowerCase().includes(needle) || c.title.toLowerCase().includes(needle))
     const cards = visible
   .map((c) => {
     const archivedBadge = c.archived ? ' <span class="badge">ARCHIVED</span>' : ''
@@ -80,6 +93,8 @@ export function dashboardPage(base: string, courses: Course[], showArchived = fa
         <p>Enrolled: ${c.enrollments.length} / ${c.capacity}</p>
         <p>${escapeHtml(c.description)}</p>
         <p>Capacity: ${c.capacity}</p>
+        <p>Section: ${escapeHtml(c.section)} · Starts: ${escapeHtml(c.startDate)}</p>
+        <p>Instructor: ${escapeHtml(instructors.find((i) => i.id === c.instructorId)?.name ?? 'Unassigned')}</p>
         <a href="${base}/${c.id}/edit">Edit Course</a>
         <form method="POST" action="${base}/${c.id}/${archiveAction}" class="inline-form">
           <button type="submit">${archiveLabel}</button>
@@ -102,25 +117,34 @@ export function dashboardPage(base: string, courses: Course[], showArchived = fa
         </a>
         <a class="btn" href="${base}/docs" style="background:#666">API Docs</a>
       </p>
+      <form method="GET" action="${base}">
+        <input type="text" name="q" value="${escapeHtml(q)}" placeholder="Search by code or title" />
+        ${showArchived ? '<input type="hidden" name="archived" value="1" />' : ''}
+        <button type="submit">Search</button>
+      </form>
       <h2>All Courses</h2>
-      ${cards}
+      ${cards || '<p><em>No courses match your search.</em></p>'}
     `,
     })
 }
 
 // Catalog: read-only list. No edit links, no buttons. Just the courses.
 // archived courses shouldn't appear in the public catalog by default.
-export function catalogPage(base: string, courses: Course[]): string {
+export function catalogPage(base: string, courses: Course[], q = ''): string {
     const active = courses.filter((c) => !c.archived)
     const items = active
-    .map((c) => `<li><strong>${escapeHtml(c.code)}</strong> - ${escapeHtml(c.title)}</li>`)
-    .join('')
+        .map((c) => `<li><strong>${escapeHtml(c.code)}</strong> - ${escapeHtml(c.title)}</li>`)
+        .join('')
 
     return layout({
         base,
         pageTitle: 'Catalog',
         body: `
       <h1>Course Catalog</h1>
+      <form method="GET" action="${base}/catalog">
+        <input type="text" name="q" value="${escapeHtml(q)}" placeholder="Search by code or title" />
+        <button type="submit">Search</button>
+      </form>
       <ul>${items}</ul>
       <p><a href="${base}">Back to Dashboard</a></p>
     `,
@@ -139,6 +163,8 @@ export function createPage(base: string): string {
         <label>Course Title<br /><input type="text" name="title" required /></label>
         <label>Description<br /><textarea name="description" required></textarea></label>
         <label>Capacity<br /><input type="number" name="capacity" value="30" min="1" required /></label>
+        <label>Start Date<br /><input type="date" name="startDate" required /></label>
+        <label>Section<br /><input type="text" name="section" value="Section A" required /></label>
         <button type="submit">Save Course</button>
       </form>
       <p><a href="${base}">Back</a></p>
@@ -186,6 +212,8 @@ export function editPage(base: string, course: Course, instructors: Instructor[]
         <label>Course Title<br /><input type="text" name="title" value="${escapeHtml(course.title)}" required /></label>
         <label>Description<br /><textarea name="description" required>${escapeHtml(course.description)}</textarea></label>
         <label>Capacity<br /><input type="number" name="capacity" value="${course.capacity}" min="1" required /></label>
+        <label>Start Date<br /><input type="date" name="startDate" value="${escapeHtml(course.startDate)}" required /></label>
+        <label>Section<br /><input type="text" name="section" value="${escapeHtml(course.section)}" required /></label>
         <button type="submit">Update Course</button>
       </form>
       ${instructorPicker(base, course, instructors)}
@@ -219,18 +247,45 @@ export function notFoundPage(base: string, message = 'Course not found'): string
     `,
          })
 }
-// Enrollment page: a card per course with an inline "Enroll" form.
+// Enrollment page: a card per course with enroll form, plus a compact list of
+// who's enrolled and who's waiting, each with a small "remove" button.
 export function enrollPage(base: string, courses: Course[]): string {
     const forms = courses
         .map((c) => {
+            const enrolledList = c.enrollments
+                .map(
+                    (sid) => `
+              <li>${escapeHtml(sid)}
+                <form method="POST" action="${base}/${c.id}/unenroll" class="inline-form">
+                  <input type="hidden" name="studentId" value="${escapeHtml(sid)}" />
+                  <button type="submit">Remove</button>
+                </form>
+              </li>`,
+                )
+                .join('')
+
+            const waitlistList = c.waitlist
+                .map(
+                    (sid, i) => `
+              <li>#${i + 1} ${escapeHtml(sid)}
+                <form method="POST" action="${base}/${c.id}/leave-waitlist" class="inline-form">
+                  <input type="hidden" name="studentId" value="${escapeHtml(sid)}" />
+                  <button type="submit">Leave</button>
+                </form>
+              </li>`,
+                )
+                .join('')
+
             return `
       <div class="card">
         <h3>${escapeHtml(c.code)}: ${escapeHtml(c.title)}</h3>
-        <p>Enrolled: ${c.enrollments.length} / ${c.capacity}</p>
+        <p>Enrolled: ${c.enrollments.length} / ${c.capacity} · Waitlisted: ${c.waitlist.length}</p>
         <form method="POST" action="${base}/${c.id}/enroll">
           <label>Student ID<br /><input type="text" name="studentId" required /></label>
           <button type="submit">Enroll</button>
         </form>
+        ${c.enrollments.length > 0 ? `<h4>Enrolled</h4><ul>${enrolledList}</ul>` : ''}
+        ${c.waitlist.length > 0 ? `<h4>Waitlist</h4><ul>${waitlistList}</ul>` : ''}
       </div>`
         })
         .join('')

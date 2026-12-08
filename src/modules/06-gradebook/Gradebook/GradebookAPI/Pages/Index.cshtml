@@ -1,0 +1,46 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Gradebook";
+}
+
+<div class="py-4">
+    <h1>Gradebook</h1>
+    <p class="text-muted">
+        Manage assessments, record grades, and view academic performance.
+    </p>
+
+    <hr />
+
+    <div class="row g-4 mt-2">
+        <div class="col-md-6">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <h2 class="h4 card-title">Instructor Gradebook</h2>
+                    <p class="card-text">
+                        Manage course assessments, enter student grades,
+                        and review academic performance.
+                    </p>
+                    <a asp-page="/Instructor/Instructor" class="btn btn-primary">
+                        Open Instructor Gradebook
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <h2 class="h4 card-title">Student Gradebook</h2>
+                    <p class="card-text">
+                        View assessment results, assessment weights,
+                        and overall course grades.
+                    </p>
+                    <button class="btn btn-primary" disabled>
+                        View My Grades
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

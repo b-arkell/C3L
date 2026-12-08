@@ -1,0 +1,485 @@
+﻿@page
+@model GradebookAPI.Pages.Instructor.InstructorModel
+@{
+    ViewData["Title"] = "Instructor Gradebook";
+}
+
+<div class="py-4">
+    <h1>Instructor Gradebook</h1>
+    <p class="text-muted">
+        Manage course assessments and student grades.
+    </p>
+
+    @if (Model.CurrentUser != null)
+    {
+    <p class="text-muted">
+        Signed in as <strong>@Model.CurrentUser.Name</strong>
+        (@Model.CurrentUser.Role)
+    </p>
+    }
+
+    <hr />
+
+    <div class="mb-4">
+        <label for="courseSelect" class="form-label">
+            Select Course
+        </label>
+
+        @if (Model.ErrorMessage != null)
+        {
+        <div class="alert alert-danger">
+            @Model.ErrorMessage
+        </div>
+        }
+
+        <form method="get">
+            <select id="courseSelect"
+                    asp-for="CourseId"
+                    class="form-select"
+                    onchange="this.form.submit()">
+
+                <option value="">Select a course...</option>
+
+                @foreach (var course in Model.Courses)
+                {
+                <option value="@course.Id">
+                    @course.Code - @course.Title
+                </option>
+                }
+            </select>
+        </form>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4">Assessments</h2>
+
+        <button type="button"
+                class="btn btn-primary"
+                data-bs-toggle="collapse"
+                data-bs-target="#addAssessmentForm"
+                disabled="@(string.IsNullOrWhiteSpace(Model.CourseId))">
+            Add Assessment
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.CourseId))
+    {
+    <div class="collapse @(ViewData.ModelState.IsValid ? "" : "show")"
+         id="addAssessmentForm">
+
+        <div class="card card-body mb-4">
+
+            <h3 class="h5 mb-3">Create Assessment</h3>
+
+            <form method="post" asp-page-handler="CreateAssessment">
+
+                <input type="hidden"
+                       name="NewAssessment.CourseId"
+                       value="@Model.CourseId" />
+
+                <div asp-validation-summary="All"
+                     class="text-danger">
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="NewAssessment.Title"
+                           class="form-label">
+                        Assessment Title
+                    </label>
+
+                    <input asp-for="NewAssessment.Title"
+                           class="form-control"
+                           required
+                           maxlength="200" />
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="NewAssessment.Category"
+                           class="form-label">
+                        Category
+                    </label>
+
+                    <select asp-for="NewAssessment.Category"
+                            class="form-select">
+
+                        <option value="-1">
+                            Select a category...
+                        </option>
+
+                        @foreach (var category in
+                                                    Enum.GetValues<GradebookAPI.Models.AssessmentCategory>()
+                                                    .Where(c => c !=
+                                                    GradebookAPI.Models.AssessmentCategory.Undefined))
+                            {
+                        <option value="@((int)category)">
+                            @category
+                        </option>
+                            }
+
+                    </select>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="NewAssessment.MaxScore"
+                               class="form-label">
+                            Maximum Score
+                        </label>
+
+                        <input asp-for="NewAssessment.MaxScore"
+                               type="number"
+                               class="form-control"
+                               min="0.5"
+                               max="100000"
+                               step="0.01"
+                               required />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="NewAssessment.WeightPercentage"
+                               class="form-label">
+                            Weight (%)
+                        </label>
+
+                        <input asp-for="NewAssessment.WeightPercentage"
+                               type="number"
+                               class="form-control"
+                               min="0"
+                               max="100"
+                               step="0.01"
+                               required />
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="NewAssessment.DueDate"
+                           class="form-label">
+                        Due Date (Optional)
+                    </label>
+
+                    <input asp-for="NewAssessment.DueDate"
+                           type="datetime-local"
+                           class="form-control" />
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Create Assessment
+                </button>
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#addAssessmentForm">
+                    Cancel
+                </button>
+
+            </form>
+        </div>
+    </div>
+    }
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>Assessment</th>
+                    <th>Category</th>
+                    <th>Maximum Score</th>
+                    <th>Weight</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @if (string.IsNullOrWhiteSpace(Model.CourseId))
+                {
+                <tr>
+                    <td colspan="5" class="text-center text-muted">
+                        Select a course to view assessments.
+                    </td>
+                </tr>
+                }
+                else if (Model.Assessments.Count == 0)
+                {
+                <tr>
+                    <td colspan="5" class="text-center text-muted">
+                        No assessments found for this course.
+                    </td>
+                </tr>
+                }
+                else
+                {
+                @foreach (var assessment in Model.Assessments)
+                    {
+                <tr>
+                    <td>@assessment.Title</td>
+                    <td>@assessment.Category</td>
+                    <td>@assessment.MaxScore</td>
+                    <td>@(assessment.WeightPercentage)%</td>
+                    <td>
+                        <a asp-page="/Instructor/EditAssessment"
+                           asp-route-id="@assessment.Id"
+                           asp-route-CourseId="@Model.CourseId"
+                           class="btn btn-sm btn-secondary">
+                            Edit
+                        </a>
+
+                        <form method="post"
+                              asp-page-handler="DeleteAssessment"
+                              class="d-inline"
+                              onsubmit="return confirm('Are you sure you want to delete this assessment?');">
+
+                            <input type="hidden"
+                                   name="assessmentId"
+                                   value="@assessment.Id" />
+
+                            <input type="hidden"
+                                   name="CourseId"
+                                   value="@Model.CourseId" />
+
+                            <button type="submit"
+                                    class="btn btn-sm btn-danger">
+                                Delete
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.CourseId))
+    {
+    <div class="card mt-4 mb-4">
+        <div class="card-header">
+            <h2 class="h5 mb-0">Category Weights</h2>
+        </div>
+
+        <div class="card-body">
+
+            <p class="text-muted">
+                Configure the contribution of each assessment
+                category to the overall course grade.
+                Category weights must total 100%.
+            </p>
+
+            <form method="post"
+                  asp-page-handler="SaveCategoryWeights">
+
+                <input type="hidden"
+                       name="CourseId"
+                       value="@Model.CourseId" />
+
+                <div class="row">
+
+                    @foreach (var category in Model.Categories)
+                        {
+                    <div class="col-md-4 mb-3">
+
+                        <label class="form-label">
+                            @category
+                        </label>
+
+                        <div class="input-group">
+
+                            <input type="number"
+                                   name="weights[@category]"
+                                   value="@Model.GetCategoryWeight(category)"
+                                   class="form-control"
+                                   min="0"
+                                   max="100"
+                                   step="0.01"
+                                   required />
+
+                            <span class="input-group-text">
+                                %
+                            </span>
+
+                        </div>
+                    </div>
+                        }
+
+                </div>
+
+                <p>
+                    <strong>Saved total:</strong>
+                    @(Model.CategoryWeights.Sum(
+                                        w => w.WeightPercentage))%
+                </p>
+
+                @if (!Model.HasValidCategoryWeights)
+                    {
+                <div class="alert alert-warning">
+                    Configure category weights totaling 100%
+                    to enable overall grade calculations.
+                </div>
+                    }
+
+                <button type="submit"
+                        class="btn btn-primary">
+                    Save Category Weights
+                </button>
+
+            </form>
+        </div>
+    </div>
+    }
+
+    <div class="d-flex justify-content-between
+                align-items-center mt-4 mb-3">
+
+        <h2 class="h4 mb-0">Student Grades</h2>
+
+        @if (!string.IsNullOrWhiteSpace(Model.CourseId))
+        {
+        <a asp-page-handler="ExportReport"
+           asp-route-CourseId="@Model.CourseId"
+           class="btn btn-outline-success">
+
+            Export Grade Report (CSV)
+
+        </a>
+        }
+
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>Student</th>
+
+                    @foreach (var assessment in Model.Assessments)
+                    {
+                    <th>
+                        @assessment.Title
+                        <br />
+                        <small class="text-muted">
+                            / @assessment.MaxScore
+                        </small>
+                    </th>
+                    }
+
+                    <th>Overall Grade</th>
+                    <th>Final Grade</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @if (string.IsNullOrWhiteSpace(Model.CourseId))
+                {
+                <tr>
+                    <td colspan="@(Model.Assessments.Count + 3)"
+                        class="text-center text-muted">
+                        Select a course to view student grades.
+                    </td>
+                </tr>
+                }
+                else if (Model.Students.Count == 0)
+                {
+                <tr>
+                    <td colspan="@(Model.Assessments.Count + 3)"
+                        class="text-center text-muted">
+                        No active students enrolled in this course.
+                    </td>
+                </tr>
+                }
+                else
+                {
+                @foreach (var student in Model.Students)
+                    {
+                <tr>
+                    <td>@student.Name</td>
+
+                    @foreach (var assessment in Model.Assessments)
+                            {
+                                var grade = Model.FindGrade(student.Id, assessment.Id);
+
+                    <td>
+                        <form method="post"
+                              asp-page-handler="SaveGrade">
+
+                            <input type="hidden"
+                                   name="CourseId"
+                                   value="@Model.CourseId" />
+
+                            <input type="hidden"
+                                   name="studentId"
+                                   value="@student.Id" />
+
+                            <input type="hidden"
+                                   name="assessmentId"
+                                   value="@assessment.Id" />
+
+                            <div class="input-group input-group-sm">
+
+                                <input type="number"
+                                       name="score"
+                                       class="form-control"
+                                       value="@grade?.Score"
+                                       min="0"
+                                       max="@assessment.MaxScore"
+                                       step="0.01"
+                                       placeholder="Ungraded"
+                                       required />
+
+                                <button type="submit"
+                                        class="btn btn-primary">
+                                    Save
+                                </button>
+
+                            </div>
+                        </form>
+
+                        @if (grade != null)
+                                    {
+                        <form method="post"
+                              asp-page-handler="DeleteGrade"
+                              class="mt-1"
+                              onsubmit="return confirm('Delete this grade?');">
+
+                            <input type="hidden"
+                                   name="CourseId"
+                                   value="@Model.CourseId" />
+
+                            <input type="hidden"
+                                   name="gradeId"
+                                   value="@grade.Id" />
+
+                            <button type="submit"
+                                    class="btn btn-sm btn-outline-danger">
+                                Delete
+                            </button>
+                        </form>
+                                    }
+                    </td>
+                            }
+
+                    <td class="fw-bold">
+                        @{
+                                    var overallGrade = Model.GetOverallGrade(student.Id);
+                        }
+
+                        @(overallGrade.HasValue
+                                                    ? $"{overallGrade.Value:F2}%"
+                                                    : "—")
+                    </td>
+
+                    <td class="fw-bold">
+                        @{
+                                    var finalGrade = Model.GetFinalGrade(student.Id);
+                        }
+
+                        @(finalGrade.HasValue
+                                                    ? $"{finalGrade.Value:F2}%"
+                                                    : "Pending")
+                    </td>
+                </tr>
+                                }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
