@@ -5,12 +5,24 @@ import { getAllMessagesInConvo, leaveConversation, listConversations, markAsRead
 import { conversationExists, isActiveMember } from './validation'
 //import { updateLastReadAt } from './repository'
 import { messagesPage } from './messagesPage'
+import { courseMembers, resolveCourseId } from '../notifications/courses'
 
 
 export const messageRoutes = new Elysia()
   .use(auth)
   //.get('/messages', () => page('Messages', '<h1>Messages</h1><p>Coming soon.</p>'))
   .get('/messages', ({ user }) => messagesPage(user.user_id))
+
+  // Classmates in one of my courses (from Module 2), used by "New chat" on the messages page.
+  // Only people in the course (or an admin) can see who else is in it.
+  .get('/api/courses/:course_id/members', async ({ params, user, set }) => {
+    const members = await courseMembers(await resolveCourseId(params.course_id))
+    if (!members.includes(user.user_id) && user.role !== 'admin') {
+      set.status = 403
+      return { error: 'You are not in this course' }
+    }
+    return members.filter((id) => id !== user.user_id) // can't start a chat with yourself
+  })
 
   .post('/api/directMessageCreation', ({ body, user, set }) => {
       if (

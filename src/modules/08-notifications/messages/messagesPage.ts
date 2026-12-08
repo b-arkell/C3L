@@ -55,6 +55,16 @@ export function messagesPage(userId: string): string {
                        font: inherit; font-weight: 600; padding: 11px 20px; cursor: pointer; }
   .dm-compose button:disabled { opacity: 0.5; cursor: not-allowed; }
   .dm-notice { padding: 12px 18px; color: #bbb; }
+  .dm-new { border-bottom: 1px solid #444; padding: 12px 18px; }
+  .dm-new summary { cursor: pointer; font-weight: 600; }
+  .dm-new form { display: grid; gap: 10px; margin-top: 10px; }
+  .dm-new select, .dm-new input[type="text"] { width: 100%; padding: 7px 8px; border-radius: 4px;
+                  border: 1px solid #555; background: #1e1e1e; color: #eee; font: inherit; }
+  .dm-new .people { display: grid; gap: 6px; max-height: 180px; overflow: auto; color: #ddd; font-size: 0.9rem; }
+  .dm-new .people label { display: flex; gap: 8px; align-items: center; }
+  .dm-new button { border: 0; border-radius: 4px; background: var(--gold); color: var(--dark);
+                   font: inherit; font-weight: 600; padding: 8px 14px; cursor: pointer; }
+  .dm-new .status { font-size: 0.85rem; color: #bbb; }
   .dm-error { color: #ffb9b9; }
   @media (max-width: 650px) {
     .dm-layout { grid-template-columns: 1fr; }
@@ -78,6 +88,16 @@ export function messagesPage(userId: string): string {
   <section class="dm-layout" aria-label="Direct messages">
     <aside class="dm-sidebar" aria-label="Conversations">
       <h2>Conversations</h2>
+      <details class="dm-new" id="dm-new">
+        <summary>+ New chat</summary>
+        <form id="dm-new-form">
+          <select id="dm-new-course" aria-label="Course"><option value="">Loading your courses...</option></select>
+          <div class="people" id="dm-new-people"></div>
+          <input type="text" id="dm-new-name" maxlength="50" placeholder="Group name (needed for 2+ people)" aria-label="Group name">
+          <button type="submit">Start chat</button>
+          <span class="status" id="dm-new-status"></span>
+        </form>
+      </details>
       <div id="dm-conversations" class="dm-conversations"><p class="dm-notice">Loading conversations...</p></div>
     </aside>
     <section class="dm-main" aria-label="Selected conversation">
@@ -227,6 +247,89 @@ export function messagesPage(userId: string): string {
       showMessage('Could not send message: ' + error.message, true);
     } finally {
       sendButton.disabled = !activeId;
+    }
+  });
+
+  // ---- New chat: pick a course, tick classmates (from Module 2), create the chat ----
+  const newBox = document.getElementById('dm-new');
+  const newForm = document.getElementById('dm-new-form');
+  const courseSelect = document.getElementById('dm-new-course');
+  const peopleBox = document.getElementById('dm-new-people');
+  const groupName = document.getElementById('dm-new-name');
+  const newStatus = document.getElementById('dm-new-status');
+  let coursesLoaded = false;
+
+  // Module 1 lets any signed-in user look up one person's name. Fall back to the id.
+  async function displayName(userId) {
+    try {
+      const body = await requestJson('/01-identity-users/api/users/' + encodeURIComponent(userId));
+      return body.user?.name || body.name || userId;
+    } catch {
+      return userId;
+    }
+  }
+
+  async function loadCourses() {
+    coursesLoaded = true;
+    try {
+      // My courses (Module 8 already asks Module 2 for these) + their codes/titles from Module 2
+      const mine = await requestJson('/08-notifications/api/users/me/notificationPreferences');
+      const all = await requestJson('/02-courses/api/courses').then(b => b.courses).catch(() => []);
+      courseSelect.replaceChildren(new Option(mine.length ? 'Choose a course' : 'You are not in any courses', ''));
+      for (const { course_id } of mine) {
+        const course = all.find(c => c.id === course_id);
+        courseSelect.appendChild(new Option(course ? course.code + ' - ' + course.title : course_id, course_id));
+      }
+    } catch (error) {
+      newStatus.textContent = 'Could not load courses: ' + error.message;
+    }
+  }
+
+  async function loadPeople() {
+    peopleBox.replaceChildren();
+    newStatus.textContent = '';
+    if (!courseSelect.value) return;
+    newStatus.textContent = 'Loading classmates...';
+    try {
+      const ids = await requestJson('/08-notifications/api/courses/' + encodeURIComponent(courseSelect.value) + '/members');
+      const names = await Promise.all(ids.map(displayName));
+      ids.forEach((id, i) => {
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = id;
+        label.append(box, document.createTextNode(names[i]));
+        peopleBox.appendChild(label);
+      });
+      newStatus.textContent = ids.length ? '' : 'Nobody else is in this course yet.';
+    } catch (error) {
+      newStatus.textContent = 'Could not load classmates: ' + error.message;
+    }
+  }
+
+  newBox.addEventListener('toggle', () => { if (newBox.open && !coursesLoaded) loadCourses(); });
+  courseSelect.addEventListener('change', loadPeople);
+
+  newForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const picked = [...peopleBox.querySelectorAll('input:checked')].map(box => box.value);
+    const name = groupName.value.trim();
+    if (!picked.length) { newStatus.textContent = 'Tick at least one person.'; return; }
+    if (picked.length > 1 && !name) { newStatus.textContent = 'Give the group a name.'; return; }
+    try {
+      const result = await requestJson('/08-notifications/api/directMessageCreation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recipients_emails: picked, ...(picked.length > 1 ? { group_name: name } : {}) })
+      });
+      newForm.reset();
+      peopleBox.replaceChildren();
+      newStatus.textContent = '';
+      newBox.open = false;
+      await refreshConversations();
+      await openConversation(result.conversation_id);
+    } catch (error) {
+      newStatus.textContent = 'Could not start chat: ' + error.message;
     }
   });
 
