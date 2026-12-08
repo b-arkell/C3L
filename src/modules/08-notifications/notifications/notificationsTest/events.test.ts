@@ -1,7 +1,13 @@
 import { expect, test } from 'bun:test'
 import mod from '../../index'
 import { db } from '../../db/database'
-import { courseMembers } from '../courses'
+import { courseMembers, setCourseSource } from '../courses'
+
+// Fake Module 2 data so tests don't need the server running
+setCourseSource(async () => [
+  { id: 'course-123', code: 'TEST123', instructorId: null, enrollments: ['user_test'] },
+  { id: 'course-store-1', code: 'STORE1', instructorId: 'inst-1', enrollments: ['user_test', 'user_2'] },
+])
 
 // Sends a POST to the events route, like the curl command did
 const postEvent = (body: unknown) =>
@@ -71,5 +77,5 @@ test('stores a valid event with one recipient row per user', async () => {
   const recipients = db
     .query('SELECT user_id FROM notification_recipients WHERE notification_id = ?')
     .all(stored[0].notification_id)
-  expect(recipients.length).toBe(courseMembers('course-store-1').length)
+  expect(recipients.length).toBe((await courseMembers('course-store-1')).length)
 })

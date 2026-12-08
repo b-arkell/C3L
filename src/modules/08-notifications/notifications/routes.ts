@@ -5,7 +5,7 @@ import { checkEventRules } from "./eventRules";
 import { unmuteCategories } from "./subscribe";
 import { muteCategories } from "./unsubscribe";
 import { getAnnouncements } from "./announcements";
-import { courseExists, enrolledCourses, courseMembers } from "./courses";
+import { courseExists, enrolledCourses, courseMembers, resolveCourseId } from "./courses";
 import { preferencesPage } from "./preferencesPage";
 import { getPreferences } from "./preferences";
 import { storeNotification } from "./storeNotification";
@@ -25,8 +25,8 @@ export const notificationRoutes = new Elysia()
       return { error: "Request body does not match the expected format" };
     }
   })
-  .get("api/courses/:course_id/announcements", ({ params, set }) => {
-    if (!courseExists(params.course_id)) {
+  .get("api/courses/:course_id/announcements", async ({ params, set }) => {
+    if (!(await courseExists(params.course_id))) {
       set.status = 404;
       return { error: `Course "${params.course_id}" does not exist` };
     }
@@ -34,15 +34,17 @@ export const notificationRoutes = new Elysia()
   })
   .post(
     "api/notifications/events",
-    ({ body, set }) => {
+    async ({ body, set }) => {
       const problem = checkEventRules(body);
       if (problem) {
         set.status = 400;
         return { error: problem };
       }
+      // a course code and a course id mean the same course, so always use the id
+      body.course_id = await resolveCourseId(body.course_id);
       const recipients = removeMutedUsers(
         // remove any muted users from the list
-        body.user_ids ?? courseMembers(body.course_id), // get the users in the course
+        body.user_ids ?? (await courseMembers(body.course_id)), // get the users in the course
         body.course_id,
         body.event_type,
       );
@@ -69,7 +71,8 @@ export const notificationRoutes = new Elysia()
   .get("/bellWidget", ({ user }) => bellWidget(user.user_id),)
   .post(
     "api/notifications/subscribe",
-    ({ body, set, user }) => {
+    async ({ body, set, user }) => {
+      body.course_id = await resolveCourseId(body.course_id);
       console.log("Received subscribe request to event:", body.event_type);
       unmuteCategories(user.user_id, body);
       set.status = 204;
@@ -83,7 +86,8 @@ export const notificationRoutes = new Elysia()
   )
   .patch(
     "api/notifications/unsubscribe",
-    ({ body, set, user }) => {
+    async ({ body, set, user }) => {
+      body.course_id = await resolveCourseId(body.course_id);
       console.log("Received unsubscribe request to event:", body.event_type);
       muteCategories(user.user_id, body);
       set.status = 204;
@@ -95,8 +99,8 @@ export const notificationRoutes = new Elysia()
       }),
     },
   )
-  .get("api/users/me/notificationPreferences", ({ user }) => {
-    return getPreferences(user.user_id, enrolledCourses(user.user_id));
+  .get("api/users/me/notificationPreferences", async ({ user }) => {
+    return getPreferences(user.user_id, await enrolledCourses(user.user_id));
   })
   .get(
     "api/users/me/notifications",

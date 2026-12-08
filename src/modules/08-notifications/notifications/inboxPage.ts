@@ -84,7 +84,7 @@ export function inboxPage(userName: string): string {
 
   async function load() {
     try {
-      const res = await fetch(BASE + '/api/users/me/notifications?limit=100')
+      const res = await fetch(BASE + '/api/users/me/notifications?limit=100', { cache: 'no-store' })
       if (!res.ok) throw new Error()
       const notifications = await res.json()
       list.innerHTML = ''

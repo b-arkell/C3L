@@ -17,7 +17,7 @@ export default defineModule({
     // Front page: sign-in prompt when signed out, notifications home when signed in
     .get('/', async ({ request }) => {
         const user = await getCurrentUser(request)
-        return landingPage(base, user, user ? enrolledCourses(user.user_id) : [])
+        return landingPage(base, user, user ? await enrolledCourses(user.user_id) : [])
     })
     // The API spec file
     .get(

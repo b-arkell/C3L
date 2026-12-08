@@ -237,7 +237,7 @@ function signedInPage(base: string, user: CurrentUser, courses: string[]): strin
   async function loadSummary() {
     const recent = document.getElementById('recent')
     try {
-      const res = await fetch(BASE + '/api/users/me/notifications?limit=100')
+      const res = await fetch(BASE + '/api/users/me/notifications?limit=100', { cache: 'no-store' })
       if (!res.ok) throw new Error()
       const notifications = await res.json()
       setBadge('unread-notifications', notifications.filter((n) => n.read_at === null).length)
@@ -261,7 +261,7 @@ function signedInPage(base: string, user: CurrentUser, courses: string[]): strin
       recent.innerHTML = '<p class="empty">Could not load notifications.</p>'
     }
 
-    const chats = await fetch(BASE + '/api/me/conversations').catch(() => null)
+    const chats = await fetch(BASE + '/api/me/conversations', { cache: 'no-store' }).catch(() => null)
     if (chats?.ok) setBadge('unread-chats', (await chats.json()).filter((c) => c.has_unread).length)
   }
 
@@ -379,6 +379,11 @@ function signedInPage(base: string, user: CurrentUser, courses: string[]): strin
   }
 
   loadSummary()
+
+  // Coming back with the Back button shows a cached copy of this page, so the
+  // unread badges would be stale. Reload them whenever the page is shown again.
+  window.addEventListener('pageshow', (event) => { if (event.persisted) loadSummary() })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadSummary() })
 </script>`,
     )
 }

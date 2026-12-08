@@ -161,7 +161,8 @@ export function bellWidget(base: string): string {
 
       const response =
         await fetch(
-          BASE + '/api/users/me/notifications'
+          BASE + '/api/users/me/notifications',
+          { cache: 'no-store' }
         )
 
       if (!response.ok) {

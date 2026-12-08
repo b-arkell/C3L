@@ -16,23 +16,25 @@ test('classmate message arrives in a chat with the classmate', async () => {
     )
     const list = (await chats.json()) as unknown[]
     expect(list.length).toBe(1)
-    const post = (path: string, body: unknown) =>
-        mod.router.handle(
-            new Request(`http://localhost${path}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            }),
-        )
+})
 
-    test('test notifications arrive and are counted', async () => {
+const post = (path: string, body: unknown) =>
+    mod.router.handle(
+        new Request(`http://localhost${path}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        }),
+    )
+
+test('test notifications arrive and are counted', async () => {
         const res = await post('/api/test-tools/notifications?user_id=tools-2', {
             event_type: 'quiz', course_id: 'course-101', count: 3,
         })
         expect(await res.json()).toEqual({ sent: 3, delivered: 3 })
-    })
+})
 
-    test('muted test notifications are not delivered', async () => {
+test('muted test notifications are not delivered', async () => {
         await mod.router.handle(
             new Request('http://localhost/api/notifications/unsubscribe?user_id=tools-3', {
                 method: 'PATCH',
@@ -44,5 +46,4 @@ test('classmate message arrives in a chat with the classmate', async () => {
             event_type: 'quiz', course_id: 'course-101',
         })
         expect(await res.json()).toEqual({ sent: 1, delivered: 0 })
-    })
 })
