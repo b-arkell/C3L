@@ -8,6 +8,7 @@ export interface Conversation {
     created_by: string
     created_at: string
     has_unread: number
+    member_ids: string // comma-separated ids of the people still in the chat (used to show names)
 }
 
 export interface Message {
@@ -135,7 +136,13 @@ export function retrieveConversation(userId: string): Conversation[] {
                     conversation_members.last_read_at IS NULL
                     OR messages.created_at > conversation_members.last_read_at
                 )
-            ) AS has_unread
+            ) AS has_unread,
+            (
+                SELECT group_concat(members.user_id)
+                FROM conversation_members AS members
+                WHERE members.conversation_id = conversations.id
+                AND members.left_at IS NULL
+            ) AS member_ids
         FROM conversations
         INNER JOIN conversation_members
             ON conversations.id = conversation_members.conversation_id

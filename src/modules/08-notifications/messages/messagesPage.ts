@@ -145,10 +145,34 @@ export function messagesPage(userId: string): string {
     return response.json();
   }
 
+  // Names come from Module 1 (any signed-in user can look up one person).
+  // Each id is looked up once and remembered; falls back to the id.
+  const nameCache = new Map();
+  function displayName(userId) {
+    if (!nameCache.has(userId)) {
+      nameCache.set(userId, requestJson('/01-identity-users/api/users/' + encodeURIComponent(userId))
+        .then(body => body.user?.name || body.name || userId)
+        .catch(() => userId));
+    }
+    return nameCache.get(userId);
+  }
+  const knownNames = new Map(); // filled in as lookups finish, so rendering stays simple
+
+  async function loadNames(userIds) {
+    const missing = [...new Set(userIds)].filter(id => id && id !== ME && !knownNames.has(id));
+    const names = await Promise.all(missing.map(displayName));
+    missing.forEach((id, i) => knownNames.set(id, names[i]));
+  }
+
+  function otherMembers(conversation) {
+    return (conversation.member_ids || '').split(',').filter(id => id && id !== ME);
+  }
+
   function conversationLabel(conversation) {
-    // A 1:1 conversation has no name in the current API.
-    // Replace this fallback when the users module exposes participant display names.
-    return conversation.name || 'Direct conversation ' + conversation.id.slice(0, 8);
+    // Group chats have a name. 1:1 chats don't, so show the other person's name instead.
+    if (conversation.name) return conversation.name;
+    const others = otherMembers(conversation).map(id => knownNames.get(id) || id);
+    return others.length ? others.join(', ') : 'Direct conversation ' + conversation.id.slice(0, 8);
   }
 
   function renderConversations() {
@@ -183,10 +207,12 @@ export function messagesPage(userId: string): string {
 
   async function refreshConversations() {
     conversations = await requestJson('/08-notifications/api/me/conversations');
+    await loadNames(conversations.flatMap(otherMembers));
     renderConversations();
   }
 
-  function renderMessages(messages) {
+  async function renderMessages(messages) {
+    await loadNames(messages.map(m => m.sender_id));
     messagesElement.replaceChildren();
     if (!messages.length) {
       showMessage('No messages yet. Start the conversation!');
@@ -198,7 +224,7 @@ export function messagesPage(userId: string): string {
       bubble.className = 'dm-message' + (message.sender_id === ME ? ' mine' : '');
       const sender = document.createElement('span');
       sender.className = 'dm-sender';
-      sender.textContent = message.sender_id === ME ? 'You' : message.sender_id;
+      sender.textContent = message.sender_id === ME ? 'You' : (knownNames.get(message.sender_id) || message.sender_id);
       const body = document.createElement('span');
       body.textContent = message.body;
       bubble.append(sender, body);
@@ -219,7 +245,7 @@ export function messagesPage(userId: string): string {
     try {
       const messages = await requestJson('/08-notifications/api/me/conversations/' + encodeURIComponent(id));
       if (requestId !== activeRequest) return;
-      renderMessages(messages);
+      await renderMessages(messages);
       await requestJson('/08-notifications/api/me/conversations/' + encodeURIComponent(id) + '/read', { method: 'PATCH' });
       if (requestId !== activeRequest) return;
       await refreshConversations();
@@ -258,16 +284,6 @@ export function messagesPage(userId: string): string {
   const groupName = document.getElementById('dm-new-name');
   const newStatus = document.getElementById('dm-new-status');
   let coursesLoaded = false;
-
-  // Module 1 lets any signed-in user look up one person's name. Fall back to the id.
-  async function displayName(userId) {
-    try {
-      const body = await requestJson('/01-identity-users/api/users/' + encodeURIComponent(userId));
-      return body.user?.name || body.name || userId;
-    } catch {
-      return userId;
-    }
-  }
 
   async function loadCourses() {
     coursesLoaded = true;
